@@ -5,15 +5,62 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run build
       - run: npx wrangler deploy --dry-run
+
+  # The Worker under wrangler dev, with the smoke test, the version endpoint and Graft's loading and full suites in
+  # Chromium, Firefox and WebKit (from the release of the runtime in package-lock.json), so that an upgrade of
+  # @graftweb/runtime or wrangler is tested before it is merged and deployed.
+  local:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start the Worker
+        id: dev
+        run: |
+          npm run build
+          nohup npx wrangler dev --port 8787 > wrangler-dev.log 2>&1 &
+          for i in $(seq 60); do curl -fs -o /dev/null http://127.0.0.1:8787/__graft/version && break; sleep 1; done
+          echo "runtime=$(node -p 'require("./node_modules/@graftweb/runtime/package.json").version')" >> "$GITHUB_OUTPUT"
+      - name: Smoke test and version
+        run: |
+          npm run smoke -- http://127.0.0.1:8787
+          node scripts/check.mjs http://127.0.0.1:8787 --runtime "${{ steps.dev.outputs.runtime }}" --commit "$GITHUB_SHA"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: graftweb/graft
+          ref: v${{ steps.dev.outputs.runtime }}
+          path: .graft
+          persist-credentials: false
+      - name: End-to-end suites
+        working-directory: .graft
+        env:
+          GRAFT_E2E_RUNTIME: http://{app}.localhost:8787
+        run: |
+          npm ci
+          npm run build
+          cd packages/e2e
+          npx playwright install --with-deps chromium firefox webkit
+          npx playwright test tests/loading.spec.ts tests/full.spec.ts
+      - name: wrangler dev log
+        if: failure()
+        run: cat wrangler-dev.log
