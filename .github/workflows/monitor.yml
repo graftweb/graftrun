@@ -1,7 +1,8 @@
 name: Monitor
 # The public runtime origin, every hour: the smoke test, /__graft/version (the runtime version of package-lock.json),
 # no injected scripts on the loader page, ECH off and the certificate (scripts/check.mjs). A failure opens an issue,
-# or leaves the open one as it is; the next run that passes closes it.
+# or leaves the open one as it is; the next run that passes closes it. The reputation job does the same, with an issue
+# of its own, when Google Safe Browsing flags the domain (scripts/reputation.mjs).
 on:
   schedule:
     - cron: "23 * * * *"
@@ -59,4 +60,47 @@ jobs:
         run: |
           for n in $(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[].number'); do
             gh issue close "$n" --comment "Passes again: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          done
+
+  reputation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      DOMAIN: ${{ vars.SMOKE_DOMAIN || 'graftrun.top' }}
+      TITLE: "Monitor: Safe Browsing flags the runtime origin"
+      GH_TOKEN: ${{ github.token }}
+      # Optional: a Google Cloud API key with the Safe Browsing API enabled adds the Lookup API v4.
+      SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Check
+        id: check
+        run: |
+          status=0
+          node scripts/reputation.mjs "$DOMAIN" > report.txt 2>&1 || status=1
+          cat report.txt
+          exit $status
+      - name: Open an issue
+        if: failure() && steps.check.outcome == 'failure'
+        run: |
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then echo "already open: #$open"; exit 0; fi
+          {
+            echo "Google Safe Browsing flags $DOMAIN ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID): browsers show a warning in place of apps on it."
+            echo
+            echo '```'
+            cat report.txt
+            echo '```'
+            echo
+            echo "What to do: README.md (Abuse and the public runtime origin). This issue closes itself when a later run finds the domain clean."
+          } > body.md
+          gh issue create --title "$TITLE" --body-file body.md
+      - name: Close the issue
+        if: success()
+        run: |
+          for n in $(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "No longer flagged: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           done

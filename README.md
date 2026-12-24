@@ -103,6 +103,14 @@ when the certificate of <key>.<domain> is not valid for more than 14 days.
 every hour, and by hand (Actions → Monitor → Run workflow). A failure opens an issue titled "Monitor: the runtime
 origin fails its checks", unless one is open already; the next run that passes closes it. It needs no secrets.
 
+Its reputation job runs scripts/reputation.mjs: whether Google Safe Browsing flags the domain. Chrome, Firefox and
+Safari use Safe Browsing and show a full-page warning in place of every app on a flagged domain. Without a key it reads
+the site status of Google's Transparency Report (the endpoint behind transparencyreport.google.com/safe-browsing/search;
+not a documented API, so an answer it cannot read is a warning, not a failure). With a SAFE_BROWSING_API_KEY secret (a
+Google Cloud API key with the Safe Browsing API enabled) it also asks the Lookup API v4 for the domain's pages. A flag
+opens an issue titled "Monitor: Safe Browsing flags the runtime origin"; the next clean run closes it.
+`node scripts/reputation.mjs testsafebrowsing.appspot.com/s/malware.html` shows what a flagged site looks like.
+
 ## Develop and deploy by hand
 
     npm install
@@ -130,8 +138,9 @@ reputation.
   shown) in a [GitHub issue](https://github.com/graftweb/graftrun/issues), or privately through the repository's
   security advisories, with the URL of the page that embeds it. That page, on its own domain, is the one serving the
   content; reports to its host or registrar are what removes it.
-- **What the maintainers do**: confirm the report; ask Cloudflare, Google Safe Browsing and Microsoft SmartScreen to
-  review graftrun.top if they flagged it; and, if a host keeps misusing it, list the hosts allowed to embed apps
+- **What the maintainers do**: confirm the report; ask Cloudflare, Google Safe Browsing (Search Console, Security
+  issues, Request review; it needs the domain verified there) and Microsoft SmartScreen to review graftrun.top if they
+  flagged it; and, if a host keeps misusing it, list the hosts allowed to embed apps
   instead of "\*". That last step breaks every other host that has not been added, so it is the last resort.
 - **What graftrun.top does not promise**: availability, a support channel, or that it keeps accepting every host. It
   is for trying Graft, for demos and for small projects.
