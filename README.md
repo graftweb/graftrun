@@ -78,7 +78,8 @@ under "wrangler dev" with the smoke test, the version check and the same end-to-
   origin fails to load there. The runtime origin serves only public files, so ECH protects nothing here.
 - **No HTML rewriting**: keep Rocket Loader, Email Address Obfuscation, the automatic setup of Web Analytics (Real User
   Monitoring) and similar features off. They insert scripts into HTML responses, which the loader page's strict
-  Content-Security-Policy refuses.
+  Content-Security-Policy refuses. As a backstop the Worker marks every response `Cache-Control: no-transform`, which
+  Cloudflare honours by leaving the response as it is.
 
 ## Check a deployment
 
