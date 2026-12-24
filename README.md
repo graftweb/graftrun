@@ -92,7 +92,7 @@ under "wrangler dev" with the smoke test, the version check and the same end-to-
 
 https://<key>.graftrun.top/__graft/version tells what a deployment runs:
 
-    {"runtime":"0.1.2","commit":"<commit of this repository>","worker":"<Worker version id>"}
+    {"runtime":"0.2.0","commit":"<commit of this repository>","worker":"<Worker version id>"}
 
 runtime is the version of @graftweb/runtime and commit the commit this repository was built from (both written into
 __graft/runtime.json by "npm run build"); worker is the Cloudflare Worker version that answered. scripts/check.mjs
