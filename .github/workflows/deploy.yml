@@ -27,6 +27,10 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       RUNTIME_HOSTS: ${{ vars.RUNTIME_HOSTS || '*' }}
       SMOKE_DOMAIN: ${{ vars.SMOKE_DOMAIN || 'graftrun.top' }}
+      # Left out of the suites against the real runtime origin: the attack it demonstrates (an app widening its own CSP)
+      # sends its request to the host page, http://localhost:4400, which a page on an https runtime origin cannot reach
+      # whatever its CSP (mixed content, local network access). It runs in CI, under "wrangler dev".
+      E2E_SKIP: an app can widen the CSP of its next load
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -84,7 +88,7 @@ jobs:
         env:
           GRAFT_E2E_RUNTIME: https://{app}.${{ vars.SMOKE_DOMAIN || 'graftrun.top' }}
           WORKER_VERSION_OVERRIDE: ${{ steps.stage.outputs.override }}
-        run: npx playwright test -c preview.config.ts tests/loading.spec.ts tests/full.spec.ts
+        run: npx playwright test -c preview.config.ts tests/loading.spec.ts tests/full.spec.ts --grep-invert "$E2E_SKIP"
 
       - name: Promote the new version to 100%
         if: steps.stage.outputs.candidate != '' && steps.stage.outputs.previous != ''
@@ -99,7 +103,7 @@ jobs:
         working-directory: .graft/packages/e2e
         env:
           GRAFT_E2E_RUNTIME: https://{app}.${{ vars.SMOKE_DOMAIN || 'graftrun.top' }}
-        run: npx playwright test -c preview.config.ts tests/loading.spec.ts tests/full.spec.ts
+        run: npx playwright test -c preview.config.ts tests/loading.spec.ts tests/full.spec.ts --grep-invert "$E2E_SKIP"
 
       - name: Roll back to the version that served before
         if: (failure() || cancelled()) && steps.stage.outputs.previous != ''

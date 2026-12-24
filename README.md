@@ -65,6 +65,9 @@ before the new one has been tried on the real network (scripts/gate.mjs):
 
 The suites need a runtime origin that lets http://localhost:4400 embed apps: RUNTIME_HOSTS "*" (and FRAME_ANCESTORS
 "*"), or both listing that origin. Otherwise the workflow skips them with a warning and gates on the checks alone.
+One case is left out (E2E_SKIP in deploy.yml): "an app can widen the CSP of its next load" shows the attack by
+fetching the host page's origin, which a page on an https runtime origin cannot reach (mixed content, local network
+access) whatever its CSP; CI runs it.
 
 CI (.github/workflows/ci.yml) builds and runs "wrangler deploy --dry-run" for every pull request, and runs the Worker
 under "wrangler dev" with the smoke test, the version check and the same end-to-end suites against it.
