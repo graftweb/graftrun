@@ -1,9 +1,9 @@
 {
-  "name": "graft-runtime-origin",
+  "name": "graftrun",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "A Graft runtime origin on Cloudflare Workers: https://<key>.<your domain>/",
+  "description": "The Graft runtime origin on Cloudflare Workers: https://{app}.graftrun.top/, and a template for your own domain",
   "scripts": {
     "build": "node scripts/copy-site.mjs",
     "deploy": "npm run build && wrangler deploy",
