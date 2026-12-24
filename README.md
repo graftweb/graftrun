@@ -1,31 +1,53 @@
-# Graft runtime origin on Cloudflare Workers
+# graftrun: the Graft runtime origin on Cloudflare Workers
 
-A [Graft](https://github.com/webpodjs/graft) runtime origin: the static site of
+The public runtime origin of [Graft](https://github.com/graftweb/graft), https://{app}.graftrun.top/: the static site of
 [@graftweb/runtime](https://www.npmjs.com/package/@graftweb/runtime) and the small Worker that comes with it, serving
-https://<key>.<your domain>/ for every app a Graft host loads. Hosts use it as
+https://<key>.graftrun.top/ for every app a Graft host loads. Hosts use it by default, or explicitly as
+
+    createHost({ runtime: { origin: "https://{app}.graftrun.top" } });
+
+This repository deploys graftrun.top, and it is also the template for running a runtime origin on a domain of your own.
+
+## Run your own
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/graftweb/graftrun)
+
+The button copies this repository into your GitHub account and sets up Workers Builds for it (or fork it and deploy
+with GitHub Actions, below). Then point your hosts at it:
 
     createHost({ runtime: { origin: "https://{app}.<your domain>" } });
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/OWNER/REPOSITORY)
-
-(Replace OWNER/REPOSITORY in the link with this repository. The button copies the repository into your GitHub account
-and sets up Workers Builds for it.)
-
-## What you need
+What you need:
 
 1. **A domain of its own**, in your Cloudflare account, that is a different site from every host page: for example
    graftrun.example while your app is erp.example.com. A subdomain of your app's domain would share its cookies and be
    the same site, which the runtime origin must not be.
 2. **A proxied wildcard DNS record** "*" in that zone (any target, for example AAAA 100::). The Worker route needs it;
    Universal SSL covers *.<domain>.
-3. **wrangler.jsonc** edited in the two marked places: the route ("*.<domain>/*" with zone_name) and FRAME_ANCESTORS
-   ("*" for a public runtime origin, else your host origins).
-4. **Workers Builds settings** (Settings → Builds of the Worker): build command "npm run build", deploy command
-   "npx wrangler deploy", and the build variable RUNTIME_HOSTS equal to FRAME_ANCESTORS (written into
-   __graft/runtime.json, which the loader checks).
+3. **wrangler.jsonc** edited in the two marked places:
+   - (1) the route: "*.<domain>/*" with zone_name "<domain>", in place of graftrun.top;
+   - (2) FRAME_ANCESTORS: "*" for a public runtime origin, else your host origins separated by spaces.
+4. **RUNTIME_HOSTS** for the build, equal to FRAME_ANCESTORS (written into __graft/runtime.json, which the loader
+   checks; "*" when unset).
 
 After the button: edit wrangler.jsonc in the new repository (the first build fails until the route names your zone),
-commit, and Workers Builds deploys.
+commit, and it deploys. Remove or disable .github/workflows/deploy.yml if you use Workers Builds, so that only one of
+the two deploys.
+
+## Deploy
+
+Use one of the two:
+
+- **GitHub Actions** (.github/workflows/deploy.yml; this is how graftrun.top deploys): on every push to main, and by
+  hand (Actions → Deploy → Run workflow). With the repository secrets CLOUDFLARE_API_TOKEN (a token with the "Edit
+  Cloudflare Workers" permissions on the account and the zone) and CLOUDFLARE_ACCOUNT_ID, it builds, runs
+  "wrangler deploy" and checks the deployed origin with the smoke test; without them it only runs
+  "wrangler deploy --dry-run". Set the repository variable RUNTIME_HOSTS when FRAME_ANCESTORS is not "*", and
+  SMOKE_DOMAIN to your domain (default graftrun.top).
+- **Workers Builds** (Settings → Builds of the Worker in the Cloudflare dashboard): build command "npm run build",
+  deploy command "npx wrangler deploy", and the build variable RUNTIME_HOSTS when FRAME_ANCESTORS is not "*".
+
+CI (.github/workflows/ci.yml) builds and runs "wrangler deploy --dry-run" for every pull request.
 
 ## Zone settings
 
@@ -40,7 +62,7 @@ commit, and Workers Builds deploys.
 ## Check a deployment
 
     npm install
-    npm run smoke -- <your domain>        # a random <key>.<domain>: status codes and headers of every file
+    npm run smoke -- graftrun.top         # a random <key>.<domain>: status codes and headers of every file
 
 ## Develop and deploy by hand
 
@@ -50,6 +72,10 @@ commit, and Workers Builds deploys.
 
 ## Upgrade
 
-The site and the Worker come from @graftweb/runtime: raise its version in package.json (and the lock file) and
-deploy. Apps keep working across upgrades: the service worker of each app origin updates itself, and the host pushes
-packages again when needed.
+The site and the Worker come from @graftweb/runtime: raise its version in package.json and package-lock.json (Dependabot
+opens these pull requests) and deploy. Apps keep working across upgrades: the service worker of each app origin updates
+itself, and the host pushes packages again when needed.
+
+## License
+
+Apache-2.0, as Graft.
