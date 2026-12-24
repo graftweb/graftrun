@@ -1,7 +1,7 @@
 // The Graft runtime origin https://{app}.graftrun.top/ on Cloudflare Workers (docs: @graftweb/runtime's README).
 // Running your own? Change the two marked places, then deploy ("npm run build", then "npx wrangler deploy").
 {
-  "name": "graft-runtime",
+  "name": "graftrun",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": {

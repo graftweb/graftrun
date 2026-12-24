@@ -57,7 +57,7 @@ before the new one has been tried on the real network (scripts/gate.mjs):
 2. **Test the new version**: scripts/check.mjs, the smoke test of @graftweb/runtime, and Graft's loading and full
    end-to-end suites in Chromium, Firefox and WebKit (from the Graft release of the deployed runtime, with their host
    page on http://localhost:4400). Their requests carry the header
-   `Cloudflare-Workers-Version-Overrides: graft-runtime="<version id>"`, which sends them to the new version.
+   `Cloudflare-Workers-Version-Overrides: <worker name>="<version id>"`, which sends them to the new version.
 3. **Promote**: the new version gets 100% of the traffic ("wrangler triggers deploy" then applies the routes of
    wrangler.jsonc), and the checks, the smoke test and the suites run again. They have to: browsers fetch a service
    worker's script without the extra headers of a test, so in step 2 /__graft/sw.js still came from the old version.
