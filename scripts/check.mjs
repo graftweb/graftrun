@@ -1,8 +1,11 @@
 // Checks a deployed runtime origin beyond the smoke test of @graftweb/runtime:
 //   node scripts/check.mjs <domain|origin> [--runtime 0.3.0] [--commit <sha>] [--worker <version-id>] [--wait <seconds>]
-//                                          [--min-days 14]
+//                                          [--settle <seconds>] [--min-days 14]
 // - version: /__graft/version reports the expected runtime version, commit and Worker version (each one checked when
-//   given); --wait retries until it does, while a deployment spreads across Cloudflare's network;
+//   given); --wait retries until it does, while a deployment spreads across Cloudflare's network. One answer is not
+//   enough there: for a while after a change, some of Cloudflare's machines still route to the version before, with or
+//   without a version override. --settle asks again every 2 s, on a new <key>.<domain> each time, until every answer
+//   has been the expected one for that many seconds (within --wait);
 // - the loader page has no script but its own (Web Analytics, Rocket Loader and other HTML rewriting add theirs);
 // - with a domain: no ECH key in the HTTPS DNS record (README, Zone settings), and a valid certificate for
 //   <key>.<domain> that expires in more than --min-days days.
@@ -16,11 +19,12 @@ const opt = (name) => {
 };
 const want = { runtime: opt("runtime"), commit: opt("commit"), worker: opt("worker") };
 const wait = Number(opt("wait") ?? 0);
+const settle = Number(opt("settle") ?? 0);
 const minDays = Number(opt("min-days") ?? 14);
 const arg = argv[0] ?? "graftrun.top";
 const B32 = "abcdefghijklmnopqrstuvwxyz234567";
-const key = Array.from(crypto.getRandomValues(new Uint8Array(26)), (b) => B32[b & 31]).join("");
-const origin = arg.includes("://") ? arg.replace(/\/$/, "") : "https://" + key + "." + arg;
+const randomOrigin = () => arg.includes("://") ? arg.replace(/\/$/, "") : "https://" + Array.from(crypto.getRandomValues(new Uint8Array(26)), (b) => B32[b & 31]).join("") + "." + arg;
+const origin = randomOrigin();
 const host = new URL(origin).hostname;
 const override = process.env.WORKER_VERSION_OVERRIDE;
 const headers = override ? { "Cloudflare-Workers-Version-Overrides": override } : {};
@@ -32,16 +36,30 @@ const report = (ok, what, detail = "") => {
 };
 
 // The version.
-let got = null;
-for (const until = Date.now() + wait * 1000; ; ) {
-  got = await fetch(origin + "/__graft/version", { headers, cache: "no-store" })
+const version = (at) =>
+  fetch(at + "/__graft/version", { headers, cache: "no-store" })
     .then((r) => (r.ok ? r.json() : { error: "status " + r.status }))
     .catch((e) => ({ error: String(e?.cause ?? e) }));
-  if (Object.entries(want).every(([k, v]) => v === undefined || got[k] === v) || Date.now() >= until) break;
-  await new Promise((r) => setTimeout(r, 5000));
+const matches = (v) => !v.error && Object.entries(want).every(([k, w]) => w === undefined || v[k] === w);
+let got = null;
+let since = null;
+let probes = 0;
+let stale = 0;
+for (const until = Date.now() + wait * 1000; ; ) {
+  got = await version(probes === 0 ? origin : randomOrigin());
+  probes++;
+  if (!matches(got)) {
+    if (since !== null) stale++;
+    since = null;
+  } else since ??= Date.now();
+  if ((since !== null && Date.now() - since >= settle * 1000) || Date.now() >= until) break;
+  await new Promise((r) => setTimeout(r, since === null ? 5000 : 2000));
 }
 const off = Object.entries(want).filter(([k, v]) => v !== undefined && got[k] !== v).map(([k, v]) => k + " " + got[k] + " (want " + v + ")");
-report(off.length === 0 && !got.error, "/__graft/version " + JSON.stringify(got), off.join("; "));
+const settled = since !== null && Date.now() - since >= settle * 1000;
+const tally = settle ? " (" + probes + " requests, " + stale + " answered by another version after a right answer)" : "";
+report(off.length === 0 && !got.error && settled, "/__graft/version " + JSON.stringify(got) + tally,
+  off.length || got.error ? off.join("; ") : settled ? "" : "not the expected version for " + settle + " s in a row");
 
 // Scripts on the loader page.
 // Cloudflare injects its scripts only into responses for browsers, so the request looks like a browser's.

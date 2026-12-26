@@ -63,6 +63,11 @@ before the new one has been tried on the real network (scripts/gate.mjs):
    worker's script without the extra headers of a test, so in step 2 /__graft/sw.js still came from the old version.
 4. **Roll back**: when any step fails, or the run is cancelled, all traffic goes back to the version that served before.
 
+A change of deployment takes a while to reach every Cloudflare machine, and until then some requests still go to the
+version before, version override or not. So before steps 2 and 3 test anything, scripts/check.mjs (--settle 60) asks
+for /__graft/version every 2 s, each time on a new <key>.<domain>, until every answer has come from the new version for
+60 seconds in a row.
+
 Only a Worker that does not exist yet is deployed directly (there is nothing serving to protect), then checked. When
 Cloudflare cannot say which version serves now (an API error, a token without read access), the gate stops before
 uploading anything. The Cloudflare secrets reach only the steps of scripts/gate.mjs: npm ci, the build and the suites
