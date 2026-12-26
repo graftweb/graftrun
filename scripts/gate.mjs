@@ -6,13 +6,15 @@
 //   node scripts/gate.mjs rollback <id>    sends all traffic back to version <id>
 // A version at 0% gets no traffic of its own; requests reach it with the header
 // Cloudflare-Workers-Version-Overrides: <worker>="<id>" (override=), which the checks and the end-to-end tests send.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const worker = /"name"\s*:\s*"([^"]+)"/.exec(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"))[1];
 const [cmd, id] = process.argv.slice(2);
+/** What the Cloudflare API answers for a Worker that does not exist: error 10007, "This Worker does not exist". */
+const WORKER_MISSING = /\b10007\b|worker does not exist/i;
 
 /** Runs wrangler; returns its stdout and the entries it wrote to its output file (ND-JSON). */
 function wrangler(...args) {
@@ -35,14 +37,20 @@ function output(name, value) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, name + "=" + value + "\n");
 }
 
-/** The version serving the most traffic now, or null when the Worker has no deployment yet. */
+/**
+ * The version serving the most traffic now, or null when the Worker does not exist yet. Any other failure (the API,
+ * the token's permissions) stops the gate: treating it as a first deployment would send the build to all the traffic
+ * unchecked, with nothing to roll back to.
+ */
 function serving() {
-  let stdout;
-  try {
-    ({ stdout } = wrangler("deployments", "status", "--json"));
-  } catch {
-    return null;
+  console.error("$ wrangler deployments status --json");
+  const r = spawnSync("npx", ["wrangler", "deployments", "status", "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  process.stderr.write(r.stderr ?? "");
+  if (r.status !== 0) {
+    if (WORKER_MISSING.test((r.stdout ?? "") + (r.stderr ?? ""))) return null;
+    throw new Error("wrangler deployments status failed (exit " + r.status + "); not deploying without knowing what serves now");
   }
+  const stdout = r.stdout;
   const versions = JSON.parse(stdout.slice(stdout.indexOf("{"), stdout.lastIndexOf("}") + 1)).versions ?? [];
   return versions.sort((a, b) => b.percentage - a.percentage)[0]?.version_id ?? null;
 }

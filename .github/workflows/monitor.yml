@@ -23,9 +23,10 @@ jobs:
     env:
       DOMAIN: ${{ vars.SMOKE_DOMAIN || 'graftrun.top' }}
       TITLE: "Monitor: the runtime origin fails its checks"
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -42,6 +43,8 @@ jobs:
           exit $status
       - name: Open an issue
         if: failure() && steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then echo "already open: #$open"; exit 0; fi
@@ -57,6 +60,8 @@ jobs:
           gh issue create --title "$TITLE" --body-file body.md
       - name: Close the issue
         if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           for n in $(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[].number'); do
             gh issue close "$n" --comment "Passes again: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
@@ -68,11 +73,12 @@ jobs:
     env:
       DOMAIN: ${{ vars.SMOKE_DOMAIN || 'graftrun.top' }}
       TITLE: "Monitor: Safe Browsing flags the runtime origin"
-      GH_TOKEN: ${{ github.token }}
       # Optional: a Google Cloud API key with the Safe Browsing API enabled adds the Lookup API v4.
       SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -85,6 +91,8 @@ jobs:
           exit $status
       - name: Open an issue
         if: failure() && steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then echo "already open: #$open"; exit 0; fi
@@ -100,6 +108,8 @@ jobs:
           gh issue create --title "$TITLE" --body-file body.md
       - name: Close the issue
         if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           for n in $(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[].number'); do
             gh issue close "$n" --comment "No longer flagged: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
