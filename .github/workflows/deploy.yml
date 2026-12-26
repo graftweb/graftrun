@@ -65,7 +65,7 @@ jobs:
         env:
           WORKER_VERSION_OVERRIDE: ${{ steps.stage.outputs.override }}
         run: |
-          node scripts/check.mjs "$SMOKE_DOMAIN" --worker "${{ steps.stage.outputs.candidate }}" --commit "$GITHUB_SHA" --runtime "${{ steps.stage.outputs.runtime }}" --wait 300
+          node scripts/check.mjs "$SMOKE_DOMAIN" --worker "${{ steps.stage.outputs.candidate }}" --commit "$GITHUB_SHA" --runtime "${{ steps.stage.outputs.runtime }}" --wait 300 --settle 60
           node --import ./scripts/override.mjs node_modules/@graftweb/runtime/deploy/cloudflare/smoke.mjs "$SMOKE_DOMAIN"
 
       # Graft's own suites at the release of the runtime being deployed. Their host page is http://localhost:4400, so
@@ -110,7 +110,7 @@ jobs:
       - name: Check the deployment
         if: steps.stage.outputs.candidate != ''
         run: |
-          node scripts/check.mjs "$SMOKE_DOMAIN" --worker "${{ steps.stage.outputs.candidate }}" --commit "$GITHUB_SHA" --runtime "${{ steps.stage.outputs.runtime }}" --wait 300
+          node scripts/check.mjs "$SMOKE_DOMAIN" --worker "${{ steps.stage.outputs.candidate }}" --commit "$GITHUB_SHA" --runtime "${{ steps.stage.outputs.runtime }}" --wait 300 --settle 60
           npm run smoke -- "$SMOKE_DOMAIN"
       - name: End-to-end suites against the deployment
         if: steps.e2e.outputs.run == 'true'
