@@ -1,5 +1,5 @@
 // Checks a deployed runtime origin beyond the smoke test of @graftweb/runtime:
-//   node scripts/check.mjs <domain|origin> [--runtime 0.2.0] [--commit <sha>] [--worker <version-id>] [--wait <seconds>]
+//   node scripts/check.mjs <domain|origin> [--runtime 0.3.0] [--commit <sha>] [--worker <version-id>] [--wait <seconds>]
 //                                          [--min-days 14]
 // - version: /__graft/version reports the expected runtime version, commit and Worker version (each one checked when
 //   given); --wait retries until it does, while a deployment spreads across Cloudflare's network;
