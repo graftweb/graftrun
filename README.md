@@ -63,6 +63,11 @@ before the new one has been tried on the real network (scripts/gate.mjs):
    worker's script without the extra headers of a test, so in step 2 /__graft/sw.js still came from the old version.
 4. **Roll back**: when any step fails, or the run is cancelled, all traffic goes back to the version that served before.
 
+Only a Worker that does not exist yet is deployed directly (there is nothing serving to protect), then checked. When
+Cloudflare cannot say which version serves now (an API error, a token without read access), the gate stops before
+uploading anything. The Cloudflare secrets reach only the steps of scripts/gate.mjs: npm ci, the build and the suites
+(which run code from dependencies and from the Graft repository) never see them.
+
 The suites need a runtime origin that lets http://localhost:4400 embed apps: RUNTIME_HOSTS "*" (and FRAME_ANCESTORS
 "*"), or both listing that origin. Otherwise the workflow skips them with a warning and gates on the checks alone.
 One case is left out (E2E_SKIP in deploy.yml): "an app can widen the CSP of its next load" shows the attack by

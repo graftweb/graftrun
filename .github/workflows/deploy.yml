@@ -22,9 +22,9 @@ jobs:
   deploy:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # The Cloudflare secrets go only to the steps that call Cloudflare (scripts/gate.mjs), not to npm ci, the build or
+    # the end-to-end suites, which run code from dependencies and from another repository.
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       RUNTIME_HOSTS: ${{ vars.RUNTIME_HOSTS || '*' }}
       SMOKE_DOMAIN: ${{ vars.SMOKE_DOMAIN || 'graftrun.top' }}
       # Left out of the suites against the real runtime origin: the attack it demonstrates (an app widening its own CSP)
@@ -32,7 +32,15 @@ jobs:
       # whatever its CSP (mixed content, local network access). It runs in CI, under "wrangler dev".
       E2E_SKIP: an app can widen the CSP of its next load
     steps:
+      - name: Cloudflare secrets set
+        id: secrets
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: if [ -n "$TOKEN" ] && [ -n "$ACCOUNT" ]; then echo "set=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -40,12 +48,15 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Check the configuration (no Cloudflare secrets)
-        if: env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == ''
+        if: steps.secrets.outputs.set != 'true'
         run: npx wrangler deploy --dry-run
 
       - name: Stage the new version at 0%
         id: stage
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        if: steps.secrets.outputs.set == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           node scripts/gate.mjs stage
           echo "runtime=$(node -p 'require("./node_modules/@graftweb/runtime/package.json").version')" >> "$GITHUB_OUTPUT"
@@ -92,6 +103,9 @@ jobs:
 
       - name: Promote the new version to 100%
         if: steps.stage.outputs.candidate != '' && steps.stage.outputs.previous != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/gate.mjs promote "${{ steps.stage.outputs.candidate }}"
       - name: Check the deployment
         if: steps.stage.outputs.candidate != ''
@@ -107,4 +121,7 @@ jobs:
 
       - name: Roll back to the version that served before
         if: (failure() || cancelled()) && steps.stage.outputs.previous != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/gate.mjs rollback "${{ steps.stage.outputs.previous }}"
