@@ -30,7 +30,9 @@ jobs:
       # Left out of the suites against the real runtime origin: the attack it demonstrates (an app widening its own CSP)
       # sends its request to the host page, http://localhost:4400, which a page on an https runtime origin cannot reach
       # whatever its CSP (mixed content, local network access). It runs in CI, under "wrangler dev".
-      E2E_SKIP: an app can widen the CSP of its next load
+      # Also left out: two cases of Graft 0.4.0's suite that find the app's frame by a URL on localhost, which a real
+      # runtime origin's frames never have. They run in CI, under "wrangler dev".
+      E2E_SKIP: an app can widen the CSP of its next load|alone gets its document|whose origin lost its package while it ran
     steps:
       - name: Cloudflare secrets set
         id: secrets
