@@ -33,6 +33,12 @@ jobs:
       # Also left out: two cases of Graft 0.4.0's suite that find the app's frame by a URL on localhost, which a real
       # runtime origin's frames never have. They run in CI, under "wrangler dev".
       E2E_SKIP: an app can widen the CSP of its next load|alone gets its document|whose origin lost its package while it ran
+      # Left out against the new version at 0% only: cases that need the new version's service worker. The browser
+      # fetches the service worker's script itself, without the Cloudflare-Workers-Version-Overrides header the suites
+      # add to their requests, so a staged version runs under the service worker of the version that serves; its
+      # documents then lack what the new one inserts (Graft 0.5.0's /__graft/context.js: the early theme, autoHeight).
+      # They run against the deployment, after the promotion, which rolls back when they fail.
+      E2E_SKIP_STAGED: diagnostics.early reports errors from before the app connects|autoHeight. the frame follows the document's height
     steps:
       - name: Cloudflare secrets set
         id: secrets
@@ -101,7 +107,7 @@ jobs:
         env:
           GRAFT_E2E_RUNTIME: https://{app}.${{ vars.SMOKE_DOMAIN || 'graftrun.top' }}
           WORKER_VERSION_OVERRIDE: ${{ steps.stage.outputs.override }}
-        run: npx playwright test -c preview.config.ts tests/loading.spec.ts tests/full.spec.ts --grep-invert "$E2E_SKIP"
+        run: npx playwright test -c preview.config.ts tests/loading.spec.ts tests/full.spec.ts --grep-invert "$E2E_SKIP|$E2E_SKIP_STAGED"
 
       - name: Promote the new version to 100%
         if: steps.stage.outputs.candidate != '' && steps.stage.outputs.previous != ''
